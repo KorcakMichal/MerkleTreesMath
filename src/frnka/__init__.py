@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from frnka!")
+from .main import main
