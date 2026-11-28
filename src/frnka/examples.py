@@ -1,22 +1,29 @@
 """Ukázkové stromy hloubky 4 (kořen má depth=0, nejhlubší list depth=4).
 
 Strom se zapisuje zkráceně: uzel = (L, R), kde L a R jsou seznamy dětí.
-`index` se dopočítá z větve: děti v L mají index 0, děti v R index 1
-(sourozenci tedy sdílejí stejný index), `depth` z úrovně.
+Dopočítá se:
+  depth ... úroveň d
+  index ... pozice j: dítě pozice j má v L pozici 2j-1 a v R pozici 2j
+            (sourozenci v jednom seznamu tedy sdílejí pozici, liší se h)
+  h     ... jedinečné číslo (jen aby šly vrcholy rozlišit)
 """
+
+from itertools import count
 
 from frnka.node import Node
 
 _ = ([], [])  # list
+_next_h = count(1)
 
 
-def build(spec, index: int = 0, depth: int = 0) -> Node:
+def build(spec, index: int = 1, depth: int = 0) -> Node:
     left, right = spec
     return Node(
-        index=index,
         depth=depth,
-        L=[build(c, 0, depth + 1) for c in left],
-        R=[build(c, 1, depth + 1) for c in right],
+        index=index,
+        h=next(_next_h),
+        L=[build(c, 2 * index - 1, depth + 1) for c in left],
+        R=[build(c, 2 * index, depth + 1) for c in right],
     )
 
 
@@ -81,6 +88,29 @@ PARTIAL = {
     )),
 }
 EXAMPLES.update(PARTIAL)
+
+
+# --- úplné hyperhrany: každý vrchol má L a R stejně dlouhé (páruje se L[k] s R[k]) ---
+def honest_spec(levels: int):
+    """Poctivý Merkleův strom: každý vrchol má právě jednu hyperhranu."""
+    if levels == 0:
+        return _
+    return ([honest_spec(levels - 1)], [honest_spec(levels - 1)])
+
+
+VALID = {
+    # 8 listů, 7 hyperhran, žádná kolize
+    "honest-3": build(honest_spec(3)),
+    # kolize v kořeni: dvě hyperhrany (A, C) a (B, D) se stejnou bází
+    "collision-root": build(([honest_spec(2), honest_spec(2)],
+                             [honest_spec(2), honest_spec(2)])),
+    # kolize uvnitř: levý vrchol na úrovni 1 má dvě hyperhrany
+    "collision-inner": build((
+        [([honest_spec(1), honest_spec(1)], [honest_spec(1), honest_spec(1)])],
+        [honest_spec(2)],
+    )),
+}
+EXAMPLES.update(VALID)
 
 
 def size(n: Node) -> int:
