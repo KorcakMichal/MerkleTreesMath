@@ -26,6 +26,11 @@ space_names = ["balanced", "left-heavy", "sub-d2-i2"]
 space_trees = [assign_h(EXAMPLES[n], LAM, rng, leaf_depth=4, sigma=SIGMA_SIZE) for n in space_names]
 show_space(space_trees, LAM, space_names)
 
+# 3D + kolize: oblouky spojují vrcholy různých stromů na stejné pozici (d, j)
+from frnka.space import show_collisions
+
+show_collisions(space_trees, LAM, space_names, leaf_depth=4)
+
 # vrstvy: každý strom jedna vrstva nad společným binárním stromem
 names = ["balanced", "left-heavy", "sub-d2-i2"]
 show_stack([EXAMPLES[n] for n in names], lam=8, leaf_depth=4, names=names)

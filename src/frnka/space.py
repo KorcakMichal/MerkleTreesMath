@@ -43,7 +43,12 @@ const color = i => `hsl(${Math.round(140 + 360 * i / n) % 360},70%,55%)`;
 document.getElementById('legend').innerHTML = T.map((t, i) =>
   `<span><i style="background:${color(i)}"></i> ${t.name}</span>`).join(' &nbsp; ') +
   '<br>Osy: x = pozice <b>j</b>, y = úroveň <b>d</b>, z = hodnota <b>h</b> (λ = ' + DATA.lam +
-  ', tedy ' + H + ' míst). Červený kroužek = vrchol, který mají víc stromů společný.';
+  ', tedy ' + H + ' míst). Červený kroužek = vrchol, který mají víc stromů společný.' +
+  (DATA.links ? '<br><b style="color:var(--hot)">Oblouky</b> = dvojice vrcholů z různých stromů na stejné pozici (d, j): ' +
+    'tam může dojít ke kolizi (stejné h s p = 1/' + 2 ** DATA.lam + '). Dvojic: <b>' + DATA.pairs +
+    '</b> (z toho už splynulo ' + DATA.merged + '), očekávaný počet kolizí = ' + DATA.pairs + '/' + 2 ** DATA.lam +
+    ' = <b>' + (DATA.pairs / 2 ** DATA.lam).toFixed(3) + '</b>' +
+    (DATA.leaf != null ? '. Listy (d=' + DATA.leaf + ') se nepočítají, symboly ze Σ volí útočník.' : '.') : '');
 
 // kde který vrchol leží a kolik stromů ho sdílí
 const keyOf = (d, j, h) => d + ',' + j + ',' + h;
@@ -101,6 +106,25 @@ function draw() {
       ctx.fillStyle = line; ctx.fillRect(q[0] - 1, q[1] - 1, 2, 2);
     }
   });
+
+  // kolizní oblouky: dvojice vrcholů různých stromů na stejné pozici (d, j)
+  if (DATA.links) {
+    ctx.strokeStyle = css('--hot');
+    DATA.links.forEach(([ia, ka, ib, kb], m) => {
+      const A = P(...T[ia].nodes[ka]), B = P(...T[ib].nodes[kb]);
+      const dh = Math.abs(A[2] - B[2]), side = m % 2 ? 1 : -1;
+      const C = [(A[0] + B[0]) / 2 + side * (0.25 + 0.12 * dh), (A[1] + B[1]) / 2, (A[2] + B[2]) / 2];
+      const hit = ia === active || ib === active;
+      ctx.globalAlpha = hit ? 0.8 : 0.15; ctx.lineWidth = hit ? 1.5 : 1;
+      ctx.beginPath();
+      for (let s = 0; s <= 16; s++) {
+        const t = s / 16, u = 1 - t, q = proj([0, 1, 2].map(a => u * u * A[a] + 2 * u * t * C[a] + t * t * B[a]));
+        s ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
+      }
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+  }
 
   // hrany: nejdřív neaktivní stromy, nakonec aktivní
   const pc = T.map(t => t.nodes.map(([d, j, h]) => proj(P(d, j, h))));
@@ -173,11 +197,48 @@ draw();
 </script></body></html>"""
 
 
-def show_space(trees, lam, names=None, path=None, open_browser=True) -> str:
+def _collision_links(trees, leaf_depth=None):
+    """Všechny dvojice vrcholů z různých stromů na stejné pozici (d, j).
+
+    Jen ty se můžou srazit: stejné h mají s pravděpodobností 1/2^lam. Uvnitř
+    jednoho stromu mají vrcholy na stejné pozici různá h, takže se nepárují.
+    Vrací oblouky [strom_a, vrchol_a, strom_b, vrchol_b] (bez dvojic, které už
+    mají stejné h a jsou jeden bod), počet všech dvojic a kolik už splynulo.
+    """
+    by_pos = {}
+    for i, t in enumerate(trees):
+        for k, (d, j, h) in enumerate(t["nodes"]):
+            if d != leaf_depth:
+                by_pos.setdefault((d, j), []).append((i, k, h))
+    links, pairs, merged = [], 0, 0
+    for group in by_pos.values():
+        for a in range(len(group)):
+            for b in range(a + 1, len(group)):
+                (ia, ka, ha), (ib, kb, hb) = group[a], group[b]
+                if ia == ib:
+                    continue
+                pairs += 1
+                if ha == hb:
+                    merged += 1
+                else:
+                    links.append([ia, ka, ib, kb])
+    return {"links": links, "pairs": pairs, "merged": merged, "leaf": leaf_depth}
+
+
+def show_collisions(trees, lam, names=None, leaf_depth=None, path=None, open_browser=True) -> str:
+    """3D pohled jako show_space, navíc oblouky mezi všemi vrcholy, kde může
+    dojít ke kolizi (různé stromy, stejná pozice (d, j)). Listy na úrovni
+    leaf_depth se vynechají."""
+    return show_space(trees, lam, names, path, open_browser,
+                      collisions=True, leaf_depth=leaf_depth)
+
+
+def show_space(trees, lam, names=None, path=None, open_browser=True,
+               collisions=False, leaf_depth=None) -> str:
     """Uloží interaktivní 3D HTML (x=j, y=d, z=h) a otevře ho v prohlížeči.
 
     Stromy musí mít v poli h hodnoty z rozsahu 0 .. max(2^lam, |Σ|) - 1,
-    viz combine.assign_h.
+    viz combine.assign_h. collisions=True přidá kolizní oblouky.
     """
     n = len(trees)
     names = names or [f"strom {k}" for k in range(n)]
@@ -197,8 +258,11 @@ def show_space(trees, lam, names=None, path=None, open_browser=True) -> str:
         })
     data["H"] = max(2**lam, top_h + 1)
     data["D"] = top_d
+    if collisions:
+        data.update(_collision_links(data["trees"], leaf_depth))
     page = _PAGE.replace("__CSS__", _CSS).replace("__DATA__", json.dumps(data))
-    target = Path(path) if path else Path(tempfile.gettempdir()) / "frnka_space.html"
+    default = "frnka_collisions.html" if collisions else "frnka_space.html"
+    target = Path(path) if path else Path(tempfile.gettempdir()) / default
     target.write_text(page, encoding="utf-8")
     if open_browser:
         webbrowser.open(target.resolve().as_uri())
