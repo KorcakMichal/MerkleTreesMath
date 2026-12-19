@@ -1,0 +1,1 @@
+markov je pracovní název založený na principu asociace sloh pomocí pocitů. S Markovem to nemusí a může mít něco společného.

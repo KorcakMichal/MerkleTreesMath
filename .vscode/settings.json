@@ -1,0 +1,5 @@
+{
+    "autoDocstring.docstringFormat": "numpy-notypes",
+    "autoDocstring.generateDocstringOnEnter": false,
+    "autoDocstring.includeExtendedSummary": false
+}
