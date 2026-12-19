@@ -1,12 +1,34 @@
 # < p(delta t, počet listů),  2 listy, 3 listy, 4 listy ... 100 listů
+from collections import Counter
+from markov.util import scalar_counter
 
-DEPTH = 5
+T = 2*128
+
+LAMDBA = 2*32+10 # lambda >= 2*logt + 10, podle CY
+N= 2**LAMDBA
+
+DEPTH = 10
 I = 2 ** (DEPTH-1)
-N = 2**10
 
-t = 1000
+t = T
 
 # v mém modelu nemůže nastat trojkolize, respektive, že napojím 6 dětí na jeden vrchol
+
+def calc_connected_no_collisions(l, p):
+    """Vypočítá počet možností na napojení, každého možného počtu listů.
+
+    Parameters
+    ----------
+    l
+        Counter: key: počet listů, val:počet možností
+    p
+        viz l
+    """    
+    res = Counter()
+    for kl, vl in l.items():
+        for kp, vp in p.items():
+            res[kl+kp] += vl*vp
+    return Counter({k:v/2 for k, v in res.items()})
 
 def calc_collisions(t, l, p):
     """vypočítá očekávaný počet kolizí kdyby se výpočetní sílou t napojovalo l.n a p.n dětí.
@@ -49,9 +71,23 @@ class Node():
     def pos_str(self):
         return f"Node(depth={self.depth}, index={self.index}, t={self.t}, l={self.l.n}, p={self.p.n})"
 
+    def backpropagate(self):
+        L_down = self.l.backpropagate()
+        P_down = self.p.backpropagate()
+
+        non_collisions = calc_connected_no_collisions(L_down, P_down)
+        key, val = max(non_collisions.items())
+        non_collisions[2*key] += self.collisions*2*key #beru, že se mu podaří udělat jeho max kolizí na nejlepších nodes.
+        return non_collisions #již se započtenými kolizemi
+            
+
 class Num():
     def __init__(self, n):
         self.n = n
+        self.k = 0
+
+    def backpropagate(self):
+        return Counter({1: self.n})
 
 
 def calc_upper_node(t, l, p):
@@ -65,13 +101,23 @@ def calc_upper_floor(t, leefs):
         upper.append(calc_upper_node(t, leefs[2*i], leefs[2*i+1]))
     return calc_upper_floor(t, upper) if len(upper) > 1 else upper[0]
 
- 
+
+def describe_result(res):
+    probabilities = scalar_counter(1/sum(res.values()), res)
+    print(f"Expected number of leaves: {sum(l*v for l, v in probabilities.items())/I}*I")
+    probabilities = Counter({k: v for k, v in probabilities.items() if k > 4*I})
+    print(f"Probabilities for > 4I: {sum(v for k, v in probabilities.items())}")
+
 def main():
     leefs = []
     for i in range(int(I/2)):
         leefs.append(Node(DEPTH-2, i, t, Num(2), Num(3)))
 
-    print(calc_upper_floor(t, leefs))
+    root = calc_upper_floor(t, leefs)
+    back = root.backpropagate()
+    describe_result(back)
+
+
 
 
 if __name__ == "__main__":
