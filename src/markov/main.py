@@ -74,7 +74,7 @@ class Node():
     def backpropagate(self):
         L_down = self.l.backpropagate()
         P_down = self.p.backpropagate()
-
+        
         non_collisions = calc_connected_no_collisions(L_down, P_down)
         key, val = max(non_collisions.items())
         non_collisions[2*key] += self.collisions*2*key #beru, že se mu podaří udělat jeho max kolizí na nejlepších nodes.
